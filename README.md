@@ -22,5 +22,8 @@ cd web && npm install && npm run build   # refreshes internal/ui/dist
 ```
 The built UI is committed in `internal/ui/dist`, so a plain `go build` is enough.
 
+## NAQA guidance and prompts (v17)
+For each of the 82 form fields the app knows what NAQA experts check (per the NAQA clarifications), which evidence is needed, which major drawbacks from the 2026 list are possible, and what does not count as good practice. It is shown in the Fill tab ("NAQA guidance for this field", works without any model) and built into every model request: text review (with a "Possible signs of major drawbacks" block, restricted to codes valid for that field), answer outline, and draft from programme documents. "Copy: ..." buttons build the same prompt for any external chat. Details and update procedure: `docs/PROMPTS.md` (Ukrainian).
+
 ## Status
 Working prototype used for a real accreditation case (Computer Science, Taras Shevchenko National University of Kyiv). The form reference (`internal/framework/form2024.csv`) is based on a draft form and should be checked against the official one. Server-side messages and form field titles are in Ukrainian only.
