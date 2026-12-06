@@ -165,7 +165,7 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 	if st == nil {
 		return
 	}
-	n, _, model, c, ok := s.aiRequest(w, r)
+	n, _, calls, ok := s.aiRequest(w, r, TaskDraft)
 	if !ok {
 		return
 	}
@@ -197,7 +197,11 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Minute)
 	defer cancel()
-	d, err := c.DraftFromSources(ctx, model, n, path, ex)
+	var d *llm.Draft
+	via, err := tryCalls(ctx, calls, func(a aiCall) (e error) {
+		d, e = a.C.DraftFromSources(ctx, a.Model, n, path, ex)
+		return e
+	})
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return
@@ -217,10 +221,10 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 		d.Missing = []string{}
 	}
 	_ = s.St.Update(func(p *project.Project, now time.Time) error {
-		p.Log(now, "AI-чернетка з файлів ОП для %s (%s, уривків: %d)", n.Code, model, len(hits))
+		p.Log(now, "AI-чернетка з файлів ОП для %s (%s, %s, уривків: %d)", n.Code, via.Model, via.logLabel(), len(hits))
 		return nil
 	})
-	writeJSON(w, 200, map[string]any{"found": d.Found, "noMatch": false, "text": d.Text, "missing": d.Missing, "clipped": d.Clipped, "sources": srcs})
+	writeJSON(w, 200, map[string]any{"found": d.Found, "noMatch": false, "text": d.Text, "missing": d.Missing, "clipped": d.Clipped, "sources": srcs, "via": via.via()})
 }
 
 // decodeBody читає JSON із тіла запиту (ліміт розміру задає виклик через MaxBytesReader).

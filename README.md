@@ -22,6 +22,13 @@ cd web && npm install && npm run build   # refreshes internal/ui/dist
 ```
 The built UI is committed in `internal/ui/dist`, so a plain `go build` is enough.
 
+## Hybrid AI use (v18)
+The local and the cloud model can work at the same time (Settings → Hybrid mode):
+- **Per-task routing.** For text review, answer outline, draft from programme files, syllabus analysis and fact check separately: "as chosen above" / "Local only" / "OpenAI cloud". "Local only" is strict: the text of that task never goes to the cloud under any circumstances, not even as a fallback.
+- **Second opinion.** The "Second opinion (local + cloud)" button in a field sends the same text to both models in parallel and shows the answers side by side, with a summary of verdict agreement and major-drawback codes (common / local only / cloud only). If one model fails, the other is still shown. Both profiles must be ready (cloud: key, model, consent).
+- **Fallback.** If the main model fails, the request is repeated on the other one. The answer is labelled, and the journal records where it was processed.
+- Pinning to the cloud and the second opinion need the same consent to send texts to OpenAI. API: `PUT /api/settings/hybrid`, `POST /api/ai/review2`.
+
 ## NAQA guidance and prompts (v17)
 For each of the 82 form fields the app knows what NAQA experts check (per the NAQA clarifications), which evidence is needed, which major drawbacks from the 2026 list are possible, and what does not count as good practice. It is shown in the Fill tab ("NAQA guidance for this field", works without any model) and built into every model request: text review (with a "Possible signs of major drawbacks" block, restricted to codes valid for that field), answer outline, and draft from programme documents. "Copy: ..." buttons build the same prompt for any external chat. Details and update procedure: `docs/PROMPTS.md` (Ukrainian).
 

@@ -385,6 +385,29 @@ export interface Settings {
   cloudKeySet: boolean;
   cloudConsent: boolean;
   cloudConfigured: boolean;
+  routing: Record<string, Profile>; // завдання → профіль (порожньо: за активним)
+  fallback: boolean;
+  tasks: string[];
+}
+
+/** Звідки прийшла відповідь моделі. */
+export interface Via {
+  profile: Profile;
+  model: string;
+  fallback: boolean;
+}
+
+export interface SecondSide {
+  profile: Profile;
+  model: string;
+  review?: Review;
+  error?: string;
+}
+
+export interface SecondOpinion {
+  local: SecondSide;
+  cloud: SecondSide;
+  compare: { verdictsDiffer: boolean; commonRisks: string[]; onlyLocal: string[]; onlyCloud: string[] };
 }
 
 export interface CloudInput {
@@ -424,6 +447,7 @@ export interface Review {
   missing: string[] | null;
   suggestions: string[] | null;
   risks?: Risk[] | null;
+  via?: Via;
 }
 
 /** Ймовірна ознака суттєвого недоліку з Переліку НАЗЯВО. */
@@ -453,6 +477,7 @@ export interface Guide {
 
 export interface Outline {
   points: string[] | null;
+  via?: Via;
 }
 
 export interface Probe {
@@ -506,6 +531,7 @@ export interface DraftResult {
   missing: string[];
   clipped?: boolean;
   sources: DraftSource[];
+  via?: Via;
 }
 
 // ---------- v12: готовність, версії, календар, матриця ----------

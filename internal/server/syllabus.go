@@ -1,6 +1,7 @@
 package server
 
 import (
+	"akop/internal/llm"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -108,14 +109,19 @@ func (s *Server) analyzeSyllabus(w http.ResponseWriter, r *http.Request) {
 	var model string
 	var review func(ctx context.Context, t sylTarget, text string) (summary string, fs []project.SyllabusFinding, err error)
 	if b.AI {
-		c, set := s.client()
-		if set.Model == "" {
-			writeErr(w, http.StatusBadGateway, noModel(set))
+		calls, err := s.calls(TaskSyllabus)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err)
 			return
 		}
-		model = set.Model
+		model = calls[0].Model
 		review = func(ctx context.Context, t sylTarget, text string) (string, []project.SyllabusFinding, error) {
-			rv, err := c.ReviewSyllabus(ctx, model, t.Name, text, t.Declared)
+			var rv *llm.SyllabusReview
+			used, err := tryCalls(ctx, calls, func(a aiCall) (e error) {
+				rv, e = a.C.ReviewSyllabus(ctx, a.Model, t.Name, text, t.Declared)
+				return e
+			})
+			model = used.Model
 			if err != nil {
 				return "", nil, err
 			}

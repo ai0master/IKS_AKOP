@@ -292,9 +292,9 @@ func (s *Server) aiFactCheck(w http.ResponseWriter, r *http.Request) {
 		fail(w, fmt.Errorf("%w: доказ — посилання; відкрийте сторінку й перевірте вручну (автоматично читаються лише файли)", project.ErrInvalid))
 		return
 	}
-	c, set := s.client()
-	if set.Model == "" {
-		writeErr(w, http.StatusBadGateway, noModel(set))
+	calls, err := s.calls(TaskFactCheck)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err)
 		return
 	}
 	text, err := s.evidenceText(ev)
@@ -323,7 +323,11 @@ func (s *Server) aiFactCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Minute)
 	defer cancel()
-	fc, err := c.CheckFact(ctx, set.Model, fact.Claim, ex)
+	var fc *llm.FactCheck
+	used, err := tryCalls(ctx, calls, func(a aiCall) (e error) {
+		fc, e = a.C.CheckFact(ctx, a.Model, fact.Claim, ex)
+		return e
+	})
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return
@@ -337,11 +341,11 @@ func (s *Server) aiFactCheck(w http.ResponseWriter, r *http.Request) {
 			if f.Claim != fact.Claim {
 				return nil // твердження змінили, поки модель працювала — результат застарів
 			}
-			f.Verdict, f.Quote, f.Note, f.CheckedAt, f.CheckedBy = fc.Verdict, fc.Quote, fc.Note, now.UTC().Format(time.RFC3339), set.Model
+			f.Verdict, f.Quote, f.Note, f.CheckedAt, f.CheckedBy = fc.Verdict, fc.Quote, fc.Note, now.UTC().Format(time.RFC3339), used.Model
 			if f.Locator == "" && fc.Page > 0 {
 				f.Locator = fmt.Sprintf("с. %d", fc.Page)
 			}
-			p.Log(now, "AI-перевірка факту %s (%s, %s): %s", f.ID, f.Answer, set.Model, fc.Verdict)
+			p.Log(now, "AI-перевірка факту %s (%s, %s, %s): %s", f.ID, f.Answer, used.Model, used.logLabel(), fc.Verdict)
 		}
 		return nil
 	})

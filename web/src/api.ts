@@ -1,8 +1,7 @@
 import type {
   AiStatus, AnswerUpdate, CloudInput, Profile, DraftResult, ImportInfo, MatrixResult, Outline, ProbeResult, ProjectView, Resolution, Review, Settings, SettingsInput, TransferPackage, Framework, SourceDoc, SourceList, ExpertImport,
   ReadinessReport, SnapshotMeta, DiffResponse, CalendarResponse, MatrixView, MatrixCandidate,
-  Me, Comment, CommentKind, Severity3, AuditEvent, Passport, LibDoc, Notice, Guide,
-} from './types';
+  Me, Comment, CommentKind, Severity3, AuditEvent, Passport, LibDoc, Notice, Guide, SecondOpinion } from './types';
 import { t, locale } from './i18n';
 
 export class ApiError extends Error {
@@ -91,6 +90,8 @@ export const api = {
   aiProbe: () => call<ProbeResult>('POST', '/api/ai/probe'),
   aiMatrix: () => call<{ model: string; results: MatrixResult[] }>('POST', '/api/ai/matrix'),
   aiReview: (code: string, text: string) => call<Review>('POST', '/api/ai/review', { code, text }),
+  aiReview2: (code: string, text: string) => call<SecondOpinion>('POST', '/api/ai/review2', { code, text }),
+  setHybrid: (routing: Record<string, Profile>, fallback: boolean) => call<Settings>('PUT', '/api/settings/hybrid', { routing, fallback }),
   guide: (code: string) => call<Guide>('GET', `/api/guide/${encodeURIComponent(code)}`),
   prompt: (code: string, kind: 'review' | 'outline' | 'compose') => call<{ system: string; user: string; text: string }>('GET', `/api/prompt/${encodeURIComponent(code)}?kind=${kind}`),
   aiOutline: (code: string) => call<Outline>('POST', '/api/ai/outline', { code }),

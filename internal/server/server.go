@@ -53,6 +53,8 @@ type Settings struct {
 	CloudKey     string `json:"cloudKey,omitempty"`
 	CloudModel   string `json:"cloudModel,omitempty"`
 	CloudConsent bool   `json:"cloudConsent,omitempty"` // користувач погодився передавати тексти в OpenAI
+
+	Hybrid Hybrid `json:"hybrid"` // гібридний режим: розподіл завдань між профілями й резерв
 }
 
 // Профілі моделей.
@@ -74,6 +76,18 @@ type SettingsView struct {
 	CloudKeySet     bool   `json:"cloudKeySet"`
 	CloudConsent    bool   `json:"cloudConsent"`
 	CloudConfigured bool   `json:"cloudConfigured"` // є ключ і згода: хмарою можна користуватись
+
+	Routing  map[string]string `json:"routing"`  // завдання → "local"|"cloud" (порожньо: за активним профілем)
+	Fallback bool              `json:"fallback"` // резерв: при збої основного профілю спробувати інший
+	Tasks    []string          `json:"tasks"`    // завдання, які можна розподіляти
+}
+
+func (s Settings) routingCopy() map[string]string {
+	out := map[string]string{}
+	for k, v := range s.Hybrid.Routing {
+		out[k] = v
+	}
+	return out
 }
 
 func (s Settings) cloudReady() bool { return s.CloudKey != "" && s.CloudConsent }
@@ -81,7 +95,8 @@ func (s Settings) cloudReady() bool { return s.CloudKey != "" && s.CloudConsent 
 func (s Settings) view() SettingsView {
 	return SettingsView{Provider: s.Provider, BaseURL: s.BaseURL, Model: s.Model, APIKeySet: s.APIKey != "",
 		Active: s.Active, CloudURL: s.CloudURL, CloudModel: s.CloudModel, CloudKeySet: s.CloudKey != "",
-		CloudConsent: s.CloudConsent, CloudConfigured: s.cloudReady()}
+		CloudConsent: s.CloudConsent, CloudConfigured: s.cloudReady(),
+		Routing: s.routingCopy(), Fallback: s.Hybrid.Fallback, Tasks: HybridTasks}
 }
 
 // noModel — чому AI зараз недоступний (для активного профілю).
@@ -282,6 +297,8 @@ func (s *Server) Handler() http.Handler {
 	s.reg(mux, "POST /api/ai/probe", s.aiProbe)
 	s.reg(mux, "POST /api/ai/matrix", s.aiMatrix)
 	s.reg(mux, "POST /api/ai/review", s.aiReview)
+	s.reg(mux, "POST /api/ai/review2", s.aiReview2)
+	s.reg(mux, "PUT /api/settings/hybrid", s.putHybrid)
 	s.reg(mux, "POST /api/ai/outline", s.aiOutline)
 	s.reg(mux, "POST /api/ai/draft", s.aiDraft)
 	s.reg(mux, "POST /api/ai/factcheck", s.aiFactCheck)
@@ -1098,7 +1115,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	_, cur := s.profileClient(ProfileLocal)
 	set := Settings{Provider: in.Provider, BaseURL: strings.TrimRight(strings.TrimSpace(in.BaseURL), "/"), Model: strings.TrimSpace(in.Model), APIKey: cur.APIKey, Role: cur.Role, UserName: cur.UserName, Lang: cur.Lang,
-		Active: cur.Active, CloudURL: cur.CloudURL, CloudKey: cur.CloudKey, CloudModel: cur.CloudModel, CloudConsent: cur.CloudConsent}
+		Active: cur.Active, CloudURL: cur.CloudURL, CloudKey: cur.CloudKey, CloudModel: cur.CloudModel, CloudConsent: cur.CloudConsent, Hybrid: cur.Hybrid}
 	switch {
 	case in.ClearAPIKey:
 		set.APIKey = ""
@@ -1148,70 +1165,82 @@ func hasModel(models []string, want string) bool {
 	return false
 }
 
-func (s *Server) aiRequest(w http.ResponseWriter, r *http.Request) (framework.Node, string, string, *llm.Client, bool) {
+func (s *Server) aiRequest(w http.ResponseWriter, r *http.Request, task string) (framework.Node, string, []aiCall, bool) {
 	var b struct {
 		Code string  `json:"code"`
 		Text *string `json:"text"`
 	}
 	if !readJSON(w, r, &b) {
-		return framework.Node{}, "", "", nil, false
+		return framework.Node{}, "", nil, false
 	}
 	n, ok := s.node(b.Code)
 	if !ok {
 		fail(w, project.ErrUnknownField)
-		return framework.Node{}, "", "", nil, false
+		return framework.Node{}, "", nil, false
 	}
 	p, err := s.St.Get()
 	if err != nil {
 		fail(w, err)
-		return framework.Node{}, "", "", nil, false
+		return framework.Node{}, "", nil, false
 	}
 	text := p.Text(b.Code)
 	if b.Text != nil {
 		text = *b.Text
 	}
-	c, set := s.client()
-	if set.Model == "" {
-		writeErr(w, http.StatusBadGateway, noModel(set))
-		return framework.Node{}, "", "", nil, false
+	calls, err := s.calls(task)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err)
+		return framework.Node{}, "", nil, false
 	}
-	return n, text, set.Model, c, true
+	return n, text, calls, true
 }
 
 func (s *Server) aiReview(w http.ResponseWriter, r *http.Request) {
-	n, text, model, c, ok := s.aiRequest(w, r)
+	n, text, calls, ok := s.aiRequest(w, r, TaskReview)
 	if !ok {
 		return
 	}
-	_, cur := s.client()
-	label := profileLabel(cur)
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
 	defer cancel()
-	rv, err := c.ReviewAnswer(ctx, model, n, text)
+	var rv *llm.Review
+	used, err := tryCalls(ctx, calls, func(a aiCall) (e error) {
+		rv, e = a.C.ReviewAnswer(ctx, a.Model, n, text)
+		return e
+	})
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return
 	}
 	_ = s.St.Update(func(p *project.Project, now time.Time) error {
-		p.Log(now, "AI-перевірка тексту %s (%s, %s): %s", n.Code, model, label, rv.Verdict)
+		p.Log(now, "AI-перевірка тексту %s (%s, %s): %s", n.Code, used.Model, used.logLabel(), rv.Verdict)
 		return nil
 	})
-	writeJSON(w, 200, rv)
+	writeJSON(w, 200, struct {
+		*llm.Review
+		Via Via `json:"via"`
+	}{rv, used.via()})
 }
 
 func (s *Server) aiOutline(w http.ResponseWriter, r *http.Request) {
-	n, _, model, c, ok := s.aiRequest(w, r)
+	n, _, calls, ok := s.aiRequest(w, r, TaskOutline)
 	if !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
 	defer cancel()
-	o, err := c.SuggestOutline(ctx, model, n)
+	var o *llm.Outline
+	used, err := tryCalls(ctx, calls, func(a aiCall) (e error) {
+		o, e = a.C.SuggestOutline(ctx, a.Model, n)
+		return e
+	})
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return
 	}
-	writeJSON(w, 200, o)
+	writeJSON(w, 200, struct {
+		*llm.Outline
+		Via Via `json:"via"`
+	}{o, used.via()})
 }
 
 // aiProbe — діагностика: два короткі запити до вибраної моделі.

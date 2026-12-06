@@ -7,6 +7,9 @@ import { t } from './i18n';
 
 const DEFAULT_URL = { openai: 'http://127.0.0.1:1337/v1', ollama: 'http://127.0.0.1:11434' } as const;
 
+const taskTitle = (task: string) =>
+  ({ review: t('Перевірка тексту поля'), outline: t('План відповіді'), draft: t('Чернетка з файлів ОП'), syllabus: t('Аналіз РПНД'), factcheck: t('Перевірка фактів') }[task] ?? task);
+
 export function SettingsTab({ ai, onChanged }: { ai: AiStatus | null; onChanged: () => void }) {
   const [set, setSet] = useState<Settings | null>(null);
   const [provider, setProvider] = useState<'openai' | 'ollama'>('openai');
@@ -97,8 +100,49 @@ export function SettingsTab({ ai, onChanged }: { ai: AiStatus | null; onChanged:
           {set.active === 'cloud'
             ? t('Зараз усі AI-запити (перевірка тексту, план, чернетка з джерел, перевірка фактів) надсилаються в OpenAI разом із відповідними уривками тексту.')
             : t('Зараз усі AI-запити обробляються локально: дані не залишають цей комп’ютер.')}
+          {(set.fallback || Object.keys(set.routing ?? {}).length > 0) && ' ' + t('Діє гібридний режим: окремі завдання можуть іти в інший профіль (див. нижче).')}
         </div>
         {sw.error && <Msg kind="err">{sw.error}</Msg>}
+      </div>
+
+      <h3>{t('Гібридний режим')}</h3>
+      <div className="card">
+        <div className="small muted" style={{ marginBottom: 8 }}>
+          {t('Можна використовувати обидві моделі одночасно: для кожного завдання вибрати, де його виконувати. «Лише локально» означає, що текст цього завдання не піде в хмару ні за яких обставин, навіть як резерв. Кнопка «Друга думка» у полі запускає локальну й хмарну модель разом.')}
+        </div>
+        <table className="tbl">
+          <tbody>
+            {(set.tasks ?? []).map((task) => (
+              <tr key={task}>
+                <td>{taskTitle(task)}</td>
+                <td>
+                  <select
+                    value={set.routing?.[task] ?? ''}
+                    disabled={sw.busy || !can('PUT /api/settings/hybrid')}
+                    onChange={(e) => {
+                      const r = { ...(set.routing ?? {}) };
+                      if (e.target.value) r[task] = e.target.value as Profile;
+                      else delete r[task];
+                      void sw.run(async () => { setSet(await api.setHybrid(r, set.fallback)); onChanged(); });
+                    }}
+                  >
+                    <option value="">{t('За вибором вище')}</option>
+                    <option value="local">{t('Лише локально')}</option>
+                    <option value="cloud" disabled={!set.cloudConfigured}>{t('Хмара OpenAI')}</option>
+                  </select>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <label style={{ display: 'block', marginTop: 8 }}>
+          <input
+            type="checkbox" checked={!!set.fallback} disabled={sw.busy || !can('PUT /api/settings/hybrid')}
+            onChange={(e) => void sw.run(async () => { setSet(await api.setHybrid(set.routing ?? {}, e.target.checked)); onChanged(); })}
+          />{' '}
+          {t('Резерв: якщо основна модель не відповіла, спробувати іншу (хмара — лише для завдань, не закріплених за «Лише локально»)')}
+        </label>
+        {!set.cloudConfigured && <div className="small muted" style={{ marginTop: 6 }}>{t('Хмарні варіанти стануть доступними, коли нижче введено ключ OpenAI, вибрано модель і дано згоду.')}</div>}
       </div>
 
       <h3>{t('Локальна модель')}</h3>

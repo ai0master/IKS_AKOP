@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtDate } from './api';
 import { HistoryPanel } from './History';
-import type { AnswerUpdate, DraftResult, Framework, FNode, ProjectView } from './types';
-import { Counter, Msg, errText, useAction } from './ui';
+import type { AnswerUpdate, DraftResult, Framework, FNode, ProjectView, Review, SecondOpinion } from './types';
+import { Counter, Msg, ViaTag, errText, useAction } from './ui';
 import { EvidenceBlock } from './Facts';
 import { aiActions, registerInserter, useBusyCodes, useFieldAi } from './aiStore';
 import { clearField, peekField } from './nav';
@@ -119,7 +119,7 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
   const timer = useRef<number>();
   const ai = useFieldAi(node.code);
   const act = useAction();
-  const { review, outline, draft } = ai;
+  const { review, outline, draft, opinion } = ai;
   const [srcCount, setSrcCount] = useState<number | null>(null);
   const [unchecked, setUncheckedState] = useState(() => isUnchecked(node.code));
   const setUnchecked = (on: boolean) => {
@@ -314,7 +314,7 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
 
       {canEdit && !numeric && !isUrl && (
         <>
-          <h3>{t('Помічник (локальна модель)')}</h3>
+          <h3>{t('Помічник (ШІ)')}</h3>
           <div className="row">
             <button
               className="primary"
@@ -333,6 +333,15 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
               
               {t('Перевірити текст')}
             </button>
+            {can('POST /api/ai/review2') && (
+              <button
+                disabled={!!ai.busy || length === 0}
+                title={t('Той самий текст одночасно перевіряють локальна й хмарна модель; результати показано поруч. Текст надсилається в OpenAI.')}
+                onClick={() => void aiActions.review2(node.code, text)}
+              >
+                {t('Друга думка (локальна + хмара)')}
+              </button>
+            )}
             <button
               disabled={!!ai.busy}
               title={t('Модель пропонує перелік пунктів, що варто розкрити в цьому полі.')}
@@ -341,38 +350,25 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
               
               {t('Запропонувати структуру')}
             </button>
-            {ai.busy && <span className="small muted">{t('Модель працює (')}{{ review: t('перевірка тексту'), outline: t('структура'), draft: t('чернетка з ОП'), factcheck: t('перевірка факту') }[ai.busy]}{t(')… можна переходити на інші поля, результат збережеться.')}</span>}
+            {ai.busy && <span className="small muted">{t('Модель працює (')}{{ review: t('перевірка тексту'), review2: t('друга думка'), outline: t('структура'), draft: t('чернетка з ОП'), factcheck: t('перевірка факту') }[ai.busy]}{t(')… можна переходити на інші поля, результат збережеться.')}</span>}
           </div>
           {ai.error && <Msg kind="err">{ai.error}</Msg>}
           {srcCount === 0 && <div className="small muted">{t('Для кнопки «Заповнити з ОП» завантажте файли на вкладці «Джерела ОП».')}</div>}
           {draft && <DraftPanel draft={draft} hasText={length > 0} onApply={applyDraft} onClose={() => aiActions.closeDraft(node.code)} />}
           {review && (
             <div className="card" style={{ marginTop: 8 }}>
-              <b>{review.verdict === 'OK' ? t('✓ Суттєвих зауважень немає') : t('Є що доопрацювати')}</b>
-              <List title={t('Зауваження')} items={(review.issues ?? []).map((i) => `${{ CRITICAL: '❗', MINOR: '•', INFO: 'ℹ️' }[i.severity] ?? '•'} ${i.message}`)} />
-              <List title={t('Чого бракує')} items={review.missing} />
-              <List title={t('Пропозиції')} items={review.suggestions} />
-              {(review.risks ?? []).length > 0 && (
-                <>
-                  <h3>{t('Можливі ознаки суттєвих недоліків (Перелік НАЗЯВО)')}</h3>
-                  <ul>
-                    {(review.risks ?? []).map((k) => (
-                      <li key={k.code}>
-                        <span className="tag bad">{k.code}</span> {k.text}
-                        {k.reason && <div className="small muted">{k.reason}</div>}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
+              <ReviewBody review={review} />
+              <ViaTag via={review.via} />
               {ai.reviewedText !== text && <div className="small muted">{t('Текст у полі змінено після цієї перевірки.')}</div>}
               <div className="small muted">{t('Відповідь згенерована моделлю й може містити помилки. Перевіряйте.')}</div>
             </div>
           )}
+          {opinion && <OpinionCard op={opinion} stale={ai.reviewedText !== text} />}
           {outline && (
             <div className="card" style={{ marginTop: 8 }}>
               <b>{t('Що варто розкрити')}</b>
               <List items={outline.points} />
+              <ViaTag via={outline.via} />
               <div className="small muted">{t('Це підказка, а не готовий текст.')}</div>
             </div>
           )}
@@ -408,6 +404,7 @@ function DraftPanel({ draft, hasText, onApply, onClose }: { draft: DraftResult; 
   const empty = draft.text === '';
   return (
     <div className="card" style={{ marginTop: 8 }}>
+      <ViaTag via={draft.via} />
       {draft.noMatch ? (
         <b>{t('У завантажених файлах не знайшлося уривків, що стосуються цього поля.')}</b>
       ) : !draft.found && empty ? (
@@ -441,6 +438,62 @@ function DraftPanel({ draft, hasText, onApply, onClose }: { draft: DraftResult; 
       )}
       <div className="small muted">{t('Згенеровано моделлю з уривків ваших файлів; можливі неточності. Остаточний текст — за гарантом.')}</div>
       <div style={{ marginTop: 6 }}><button onClick={onClose}>{t('Закрити')}</button></div>
+    </div>
+  );
+}
+
+/** Вердикт, зауваження, прогалини, пропозиції й ознаки суттєвих недоліків однієї перевірки. */
+function ReviewBody({ review }: { review: Review }) {
+  return (
+    <>
+      <b>{review.verdict === 'OK' ? t('✓ Суттєвих зауважень немає') : t('Є що доопрацювати')}</b>
+      <List title={t('Зауваження')} items={(review.issues ?? []).map((i) => `${{ CRITICAL: '❗', MINOR: '•', INFO: 'ℹ️' }[i.severity] ?? '•'} ${i.message}`)} />
+      <List title={t('Чого бракує')} items={review.missing} />
+      <List title={t('Пропозиції')} items={review.suggestions} />
+      {(review.risks ?? []).length > 0 && (
+        <>
+          <h3>{t('Можливі ознаки суттєвих недоліків (Перелік НАЗЯВО)')}</h3>
+          <ul>
+            {(review.risks ?? []).map((k) => (
+              <li key={k.code}>
+                <span className="tag bad">{k.code}</span> {k.text}
+                {k.reason && <div className="small muted">{k.reason}</div>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Друга думка: дві відповіді поруч і підсумок розбіжностей за кодами недоліків. */
+function OpinionCard({ op, stale }: { op: SecondOpinion; stale: boolean }) {
+  const c = op.compare;
+  const codes = (a: string[]) => a.map((k) => <span key={k} className="tag bad" style={{ marginRight: 4 }}>{k}</span>);
+  const both = !!op.local.review && !!op.cloud.review;
+  return (
+    <div className="card" style={{ marginTop: 8 }} data-testid="opinion">
+      <b>{t('Друга думка')}</b>
+      {both && (
+        <div className="small" style={{ margin: '6px 0' }}>
+          {c.verdictsDiffer ? t('⚠ Вердикти моделей розходяться.') : t('Вердикти моделей збігаються.')}
+          {c.commonRisks.length > 0 && <div>{t('Обидві бачать ознаки:')} {codes(c.commonRisks)}</div>}
+          {c.onlyLocal.length > 0 && <div>{t('Лише локальна:')} {codes(c.onlyLocal)}</div>}
+          {c.onlyCloud.length > 0 && <div>{t('Лише хмарна:')} {codes(c.onlyCloud)}</div>}
+          {c.commonRisks.length + c.onlyLocal.length + c.onlyCloud.length === 0 && <div>{t('Ознак суттєвих недоліків жодна модель не назвала.')}</div>}
+        </div>
+      )}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+        {[op.local, op.cloud].map((sd) => (
+          <div key={sd.profile} className="guide-sub">
+            <div className="small muted">{sd.profile === 'cloud' ? '☁ ' + t('Хмарна модель') : '⌂ ' + t('Локальна модель')}: {sd.model}</div>
+            {sd.review ? <ReviewBody review={sd.review} /> : <Msg kind="err">{sd.error}</Msg>}
+          </div>
+        ))}
+      </div>
+      {stale && <div className="small muted">{t('Текст у полі змінено після цієї перевірки.')}</div>}
+      <div className="small muted">{t('Розбіжності між моделями — привід перечитати текст самому; жодна з відповідей не є вироком.')}</div>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { Via } from './types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { t } from './i18n';
@@ -82,3 +83,14 @@ export const NEXT_STATES: Record<string, string[]> = {
 };
 
 export const LEVELS: Record<string, string> = { B: t('Бакалавр'), M: t('Магістр'), PhD: t('Доктор філософії') };
+
+/** Позначка: яка модель і де обробила запит (для гібридного режиму). */
+export function ViaTag({ via }: { via?: Via }) {
+  if (!via) return null;
+  return (
+    <div className="small muted" title={via.profile === 'cloud' ? t('Текст оброблено в хмарі OpenAI') : t('Текст оброблено на цьому комп’ютері')}>
+      {via.profile === 'cloud' ? '☁' : '⌂'} {via.model}
+      {via.fallback ? ` · ${t('резервний профіль: основний не впорався')}` : ''}
+    </div>
+  );
+}

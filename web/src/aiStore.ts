@@ -3,22 +3,23 @@
 import { useSyncExternalStore } from 'react';
 import { ApiError, api } from './api';
 import { extractPdfText } from './pdf';
-import type { DraftResult, Outline, ProjectView, Review } from './types';
+import type { DraftResult, Outline, ProjectView, Review, SecondOpinion } from './types';
 import { errText } from './ui';
 import { t } from './i18n';
 
-export type AiKind = 'review' | 'outline' | 'draft' | 'factcheck';
+export type AiKind = 'review' | 'review2' | 'outline' | 'draft' | 'factcheck';
 
 export interface FieldAi {
   busy: AiKind | '';
   error: string;
   review: Review | null;
+  opinion: SecondOpinion | null; // друга думка: локальна й хмарна модель паралельно
   reviewedText: string; // текст, який перевірялася модель
   outline: Outline | null;
   draft: DraftResult | null;
 }
 
-const EMPTY: FieldAi = { busy: '', error: '', review: null, reviewedText: '', outline: null, draft: null };
+const EMPTY: FieldAi = { busy: '', error: '', review: null, opinion: null, reviewedText: '', outline: null, draft: null };
 const states = new Map<string, FieldAi>();
 const listeners = new Set<() => void>();
 let version = 0;
@@ -81,6 +82,11 @@ export const aiActions = {
     run(code, 'review', async () => {
       const review = await api.aiReview(code, text);
       set(code, { review, reviewedText: text });
+    }),
+  review2: (code: string, text: string) =>
+    run(code, 'review2', async () => {
+      const opinion = await api.aiReview2(code, text);
+      set(code, { opinion, reviewedText: text });
     }),
   outline: (code: string) =>
     run(code, 'outline', async () => {
