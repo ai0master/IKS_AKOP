@@ -285,6 +285,8 @@ func (s *Server) Handler() http.Handler {
 	s.reg(mux, "POST /api/ai/outline", s.aiOutline)
 	s.reg(mux, "POST /api/ai/draft", s.aiDraft)
 	s.reg(mux, "POST /api/ai/factcheck", s.aiFactCheck)
+	s.reg(mux, "GET /api/guide/{code}", s.getGuide)
+	s.reg(mux, "GET /api/prompt/{code}", s.getPrompt)
 	s.reg(mux, "POST /api/facts", s.addFact)
 	s.reg(mux, "PUT /api/facts/{id}", s.updateFact)
 	s.reg(mux, "DELETE /api/facts/{id}", s.deleteFact)

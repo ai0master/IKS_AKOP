@@ -1,7 +1,7 @@
 import type {
   AiStatus, AnswerUpdate, CloudInput, Profile, DraftResult, ImportInfo, MatrixResult, Outline, ProbeResult, ProjectView, Resolution, Review, Settings, SettingsInput, TransferPackage, Framework, SourceDoc, SourceList, ExpertImport,
   ReadinessReport, SnapshotMeta, DiffResponse, CalendarResponse, MatrixView, MatrixCandidate,
-  Me, Comment, CommentKind, Severity3, AuditEvent, Passport, LibDoc, Notice,
+  Me, Comment, CommentKind, Severity3, AuditEvent, Passport, LibDoc, Notice, Guide,
 } from './types';
 import { t, locale } from './i18n';
 
@@ -91,6 +91,8 @@ export const api = {
   aiProbe: () => call<ProbeResult>('POST', '/api/ai/probe'),
   aiMatrix: () => call<{ model: string; results: MatrixResult[] }>('POST', '/api/ai/matrix'),
   aiReview: (code: string, text: string) => call<Review>('POST', '/api/ai/review', { code, text }),
+  guide: (code: string) => call<Guide>('GET', `/api/guide/${encodeURIComponent(code)}`),
+  prompt: (code: string, kind: 'review' | 'outline' | 'compose') => call<{ system: string; user: string; text: string }>('GET', `/api/prompt/${encodeURIComponent(code)}?kind=${kind}`),
   aiOutline: (code: string) => call<Outline>('POST', '/api/ai/outline', { code }),
   aiFactCheck: (id: string) => call<ProjectView>('POST', '/api/ai/factcheck', { id }),
   addFact: (o: { code: string; evidence: string; claim: string; locator: string }) => call<ProjectView>('POST', '/api/facts', o),

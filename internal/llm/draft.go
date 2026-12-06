@@ -53,6 +53,23 @@ func (c *Client) DraftFromSources(ctx context.Context, model string, n framework
 		return nil, errors.New("немає уривків для чернетки")
 	}
 	limit := n.Limit()
+	system, user := DraftPrompt(n, path, ex)
+	var d Draft
+	var raw struct {
+		Found   bool     `json:"found"`
+		Draft   string   `json:"draft"`
+		Missing []string `json:"missing"`
+		Used    []int    `json:"used"`
+	}
+	if err := c.ChatJSON(ctx, model, system, user, draftSchema, &raw); err != nil {
+		return nil, err
+	}
+	return finishDraft(&d, raw.Found, raw.Draft, raw.Missing, raw.Used, len(ex), limit), nil
+}
+
+// draftUser — повідомлення користувача для чернетки: поле, обмеження й уривки.
+func draftUser(n framework.Node, path []string, ex []Excerpt) string {
+	limit := n.Limit()
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Підкритерій %s: %s\n", n.Code, n.Title)
 	if len(path) > 0 {
@@ -75,22 +92,17 @@ func (c *Client) DraftFromSources(ctx context.Context, model string, n framework
 		}
 		fmt.Fprintf(&sb, ")\n%s\n", e.Text)
 	}
-	var d Draft
-	var raw struct {
-		Found   bool     `json:"found"`
-		Draft   string   `json:"draft"`
-		Missing []string `json:"missing"`
-		Used    []int    `json:"used"`
-	}
-	if err := c.ChatJSON(ctx, model, systemDraft, sb.String(), draftSchema, &raw); err != nil {
-		return nil, err
-	}
-	d.Text = strings.TrimSpace(raw.Draft)
-	d.Found = raw.Found && d.Text != ""
-	d.Missing = raw.Missing
+	return sb.String()
+}
+
+// finishDraft нормалізує відповідь моделі: обрізає до ліміту, відсікає неіснуючі номери уривків.
+func finishDraft(d *Draft, found bool, text string, missing []string, used []int, nEx, limit int) *Draft {
+	d.Text = strings.TrimSpace(text)
+	d.Found = found && d.Text != ""
+	d.Missing = missing
 	seen := map[int]bool{}
-	for _, u := range raw.Used {
-		if u >= 1 && u <= len(ex) && !seen[u] {
+	for _, u := range used {
+		if u >= 1 && u <= nEx && !seen[u] {
 			seen[u] = true
 			d.Used = append(d.Used, u)
 		}
@@ -98,7 +110,7 @@ func (c *Client) DraftFromSources(ctx context.Context, model string, n framework
 	if limit > 0 && utf8.RuneCountInString(d.Text) > limit {
 		d.Text, d.Clipped = ClipToLimit(d.Text, limit), true
 	}
-	return &d, nil
+	return d
 }
 
 // ClipToLimit обрізає текст до limit символів по межі речення (або слова).

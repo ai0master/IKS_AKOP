@@ -423,6 +423,32 @@ export interface Review {
   issues: Issue[] | null;
   missing: string[] | null;
   suggestions: string[] | null;
+  risks?: Risk[] | null;
+}
+
+/** Ймовірна ознака суттєвого недоліку з Переліку НАЗЯВО. */
+export interface Risk {
+  code: string;
+  text: string;
+  reason: string;
+}
+
+/** Орієнтири НАЗЯВО для поля форми (пакет guide на сервері). */
+export interface GuideSub {
+  id: string;
+  title: string;
+  requirement: string;
+  checks: string[] | null;
+  evidence: string[] | null;
+  drawbacks: { code: string; text: string }[] | null;
+  notes: string[] | null;
+  write: string[] | null;
+}
+export interface Guide {
+  field: string;
+  common?: string;
+  subs: GuideSub[] | null;
+  sources?: { title: string; url: string }[];
 }
 
 export interface Outline {

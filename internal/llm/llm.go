@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"akop/internal/framework"
+	"akop/internal/guide"
 )
 
 // Message — повідомлення чату.
@@ -103,6 +104,14 @@ type Review struct {
 	Issues      []Issue  `json:"issues"`
 	Missing     []string `json:"missing"`
 	Suggestions []string `json:"suggestions"`
+	Risks       []Risk   `json:"risks"` // ознаки суттєвих недоліків із Переліку НАЗЯВО (лише відомі коди)
+}
+
+// Risk — ймовірна ознака суттєвого недоліку з Переліку: код, його суть і чому модель так вважає.
+type Risk struct {
+	Code   string `json:"code"`
+	Text   string `json:"text"` // суть недоліку (підставляється із довідника, не від моделі)
+	Reason string `json:"reason"`
 }
 
 var reviewSchema = map[string]any{
@@ -116,22 +125,23 @@ var reviewSchema = map[string]any{
 			"required": []string{"severity", "message"}}},
 		"missing":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 		"suggestions": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		"risks": map[string]any{"type": "array", "items": map[string]any{"type": "object",
+			"properties": map[string]any{
+				"code":   map[string]any{"type": "string"},
+				"reason": map[string]any{"type": "string"}},
+			"required": []string{"code", "reason"}}},
 	},
-	"required": []string{"verdict", "issues", "missing", "suggestions"},
+	"required": []string{"verdict", "issues", "missing", "suggestions", "risks"},
 }
-
-const systemReview = `Ти — помічник гаранта освітньої програми. Перевіряєш чернетку тексту для поля форми відомостей про самооцінювання (ВС) для акредитації в Україні.
-Правила: оцінюй лише наданий текст щодо формулювання підкритерію; нічого не вигадуй і не додавай фактів, яких немає в тексті; пиши українською; будь стислим.
-Вкажи: чи відповідає текст підкритерію (verdict), конкретні недоліки (issues із рівнем CRITICAL, MINOR або INFO), яких відомостей бракує (missing) і короткі поради щодо покращення (suggestions). Остаточне рішення приймає людина.`
 
 // ReviewAnswer просить модель оцінити текст поля. Для порожнього тексту модель не викликається.
 func (c *Client) ReviewAnswer(ctx context.Context, model string, n framework.Node, text string) (*Review, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, errors.New("текст порожній: нічого перевіряти")
 	}
-	user := fmt.Sprintf("Підкритерій %s: %s\nТип поля: %s, ліміт: %d символів.\n\nТекст відповіді:\n\"\"\"\n%s\n\"\"\"", n.Code, n.Title, n.FieldType, n.Limit(), text)
+	system, user := ReviewPrompt(n, text)
 	var r Review
-	if err := c.ChatJSON(ctx, model, systemReview, user, reviewSchema, &r); err != nil {
+	if err := c.ChatJSON(ctx, model, system, user, reviewSchema, &r); err != nil {
 		return nil, err
 	}
 	if r.Verdict != "OK" && r.Verdict != "NEEDS_WORK" {
@@ -144,6 +154,18 @@ func (c *Client) ReviewAnswer(ctx context.Context, model string, n framework.Nod
 			r.Issues[i].Severity = "INFO"
 		}
 	}
+	// Ризики лише з відомих кодів поля; суть недоліку беремо з довідника, а не від моделі.
+	known := guide.For(n.Code).DrawbackCodes()
+	var risks []Risk
+	seen := map[string]bool{}
+	for _, k := range r.Risks {
+		code := strings.TrimSpace(k.Code)
+		if t, ok := known[code]; ok && !seen[code] {
+			seen[code] = true
+			risks = append(risks, Risk{Code: code, Text: t, Reason: strings.TrimSpace(k.Reason)})
+		}
+	}
+	r.Risks = risks
 	return &r, nil
 }
 
@@ -158,14 +180,11 @@ var outlineSchema = map[string]any{
 	"required":   []string{"points"},
 }
 
-const systemOutline = `Ти — помічник гаранта освітньої програми. Запропонуй структуру відповіді (4–6 пунктів-запитань або тез) для поля форми ВС за формулюванням підкритерію.
-Це лише план: не вигадуй фактів про програму, не пиши готовий текст відповіді. Українською, стисло.`
-
 // SuggestOutline повертає план відповіді для підкритерію.
 func (c *Client) SuggestOutline(ctx context.Context, model string, n framework.Node) (*Outline, error) {
-	user := fmt.Sprintf("Підкритерій %s: %s\nТип поля: %s, ліміт: %d символів.", n.Code, n.Title, n.FieldType, n.Limit())
+	system, user := OutlinePrompt(n)
 	var o Outline
-	if err := c.ChatJSON(ctx, model, systemOutline, user, outlineSchema, &o); err != nil {
+	if err := c.ChatJSON(ctx, model, system, user, outlineSchema, &o); err != nil {
 		return nil, err
 	}
 	if len(o.Points) == 0 {

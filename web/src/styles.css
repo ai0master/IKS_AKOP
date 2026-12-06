@@ -169,3 +169,6 @@ fieldset.ro { border: 0; margin: 0; padding: 0; min-width: 0; display: block; }
 .finding { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; background: #fff; }
 .finding.CRITICAL { border-left-color: var(--bad); } .finding.MINOR { border-left-color: #e6a700; } .finding.INFO { border-left-color: var(--accent); }
 .lvl { display: inline-block; min-width: 26px; text-align: center; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: #eef1f5; }
+.guide-sub { margin: 8px 0 10px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.guide-sub:first-of-type { border-top: 0; }
+.guide-sub ul { margin: 2px 0 6px 18px; padding: 0; }

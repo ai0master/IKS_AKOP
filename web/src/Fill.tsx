@@ -8,6 +8,7 @@ import { aiActions, registerInserter, useBusyCodes, useFieldAi } from './aiStore
 import { clearField, peekField } from './nav';
 import { CommentsPanel } from './Comments';
 import { ROLE, useCan, useMe } from './me';
+import { GuidePanel } from './GuidePanel';
 import { t } from './i18n';
 
 const FIELD_STATE: Record<string, string> = {
@@ -296,6 +297,7 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
       </div>
       {saveErr && <Msg kind="err">{saveErr}</Msg>}
       {act.error && <Msg kind="err">{act.error}</Msg>}
+      <GuidePanel code={node.code} hasText={length > 0} canPrompt={can('GET /api/prompt/{code}')} />
       <HistoryPanel code={node.code} count={ans?.versions ?? 0} canRestore={canEdit} textNow={text} onRestored={onUpdate} />
       {unchecked && length > 0 && (
         <div className="banner">
@@ -350,6 +352,19 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
               <List title={t('Зауваження')} items={(review.issues ?? []).map((i) => `${{ CRITICAL: '❗', MINOR: '•', INFO: 'ℹ️' }[i.severity] ?? '•'} ${i.message}`)} />
               <List title={t('Чого бракує')} items={review.missing} />
               <List title={t('Пропозиції')} items={review.suggestions} />
+              {(review.risks ?? []).length > 0 && (
+                <>
+                  <h3>{t('Можливі ознаки суттєвих недоліків (Перелік НАЗЯВО)')}</h3>
+                  <ul>
+                    {(review.risks ?? []).map((k) => (
+                      <li key={k.code}>
+                        <span className="tag bad">{k.code}</span> {k.text}
+                        {k.reason && <div className="small muted">{k.reason}</div>}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {ai.reviewedText !== text && <div className="small muted">{t('Текст у полі змінено після цієї перевірки.')}</div>}
               <div className="small muted">{t('Відповідь згенерована моделлю й може містити помилки. Перевіряйте.')}</div>
             </div>

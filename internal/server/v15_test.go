@@ -200,3 +200,47 @@ func TestLangSetting(t *testing.T) {
 		t.Fatalf("мова загублена: %v", ab)
 	}
 }
+
+func TestGuideAndPrompt(t *testing.T) {
+	e := newEnv(t)
+	e.newProject()
+	e.asRole(project.RoleGuarantor, "Гарант")
+	var g struct {
+		Field string `json:"field"`
+		Subs  []struct {
+			ID        string `json:"id"`
+			Drawbacks []struct {
+				Code string `json:"code"`
+			} `json:"drawbacks"`
+		} `json:"subs"`
+	}
+	if c := e.json("GET", "/api/guide/5.6", nil, &g); c != 200 || len(g.Subs) != 1 || g.Subs[0].ID != "5.3" || len(g.Subs[0].Drawbacks) != 2 {
+		t.Fatalf("guide 5.6: %d %+v", c, g)
+	}
+	if c := e.json("GET", "/api/guide/9.9", nil, nil); c != 404 {
+		t.Fatalf("невідоме поле: %d", c)
+	}
+	var pr map[string]string
+	if c := e.json("GET", "/api/prompt/5.6?kind=outline", nil, &pr); c != 200 || !strings.Contains(pr["text"], "5.3.1") && !strings.Contains(pr["text"], "ОРІЄНТИРИ НАЗЯВО") {
+		t.Fatalf("outline prompt: %d %v", c, pr)
+	}
+	if c := e.json("GET", "/api/prompt/5.6?kind=review", nil, nil); c != 422 {
+		t.Fatalf("review порожнього тексту має бути 422: %d", c)
+	}
+	e.json("PUT", "/api/answers/5.6", map[string]string{"text": "Конфлікт інтересів розглядає комісія."}, nil)
+	pr = nil
+	if c := e.json("GET", "/api/prompt/5.6?kind=review", nil, &pr); c != 200 || !strings.Contains(pr["text"], "Конфлікт інтересів розглядає комісія") || !strings.Contains(pr["text"], "5.3.2") {
+		t.Fatalf("review prompt: %d", c)
+	}
+	if c := e.json("GET", "/api/prompt/5.6?kind=x", nil, nil); c != 422 {
+		t.Fatalf("невідомий kind: %d", c)
+	}
+	// експерт бачить орієнтири, але не отримує текст неверифікованого поля
+	e.asRole(project.RoleExpert, "Експерт")
+	if c := e.json("GET", "/api/guide/5.6", nil, nil); c != 200 {
+		t.Fatalf("експерт має бачити орієнтири: %d", c)
+	}
+	if c := e.json("GET", "/api/prompt/5.6?kind=outline", nil, nil); c != 403 {
+		t.Fatalf("експерту промпти заборонені: %d", c)
+	}
+}

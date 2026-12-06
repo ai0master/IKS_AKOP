@@ -202,6 +202,8 @@ var Routes = map[string]string{
 	"POST /api/ai/outline":     "AQGE",
 	"POST /api/ai/draft":       "AQGE",
 	"POST /api/ai/factcheck":   "AQGI",
+	"GET /api/guide/{code}":    all,
+	"GET /api/prompt/{code}":   "AQGEI",
 
 	// зауваження експертів і план заходів
 	"POST /api/expert/import":  "AQ",
