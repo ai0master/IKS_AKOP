@@ -1,0 +1,26 @@
+# IKS AKOP — accreditation assistant for programme guarantors
+
+A local Windows application that helps a university programme guarantor prepare the self-assessment report (SAR) for national accreditation (NAQA, Ukraine). Go standard-library backend on `127.0.0.1` with an embedded React/TypeScript UI, opened in an Edge app window. No cloud service is required; all data stays on the user's PC.
+
+**Language:** the interface is available in Ukrainian (default) and English (switch in the sidebar). Ukrainian documentation: [README.uk.md](README.uk.md).
+
+## What it does
+- Fill in the SAR form field by field with character counters, version history and six field states.
+- Role-based workflow (guarantor, executor, auditor, manager, quality coordinator, admin, external expert) with case state transitions and a four-step approval route.
+- Evidence management: files and links, fact cards, institutional document library with versioning, link checker.
+- Internal audit: remarks, verification, criterion scores; expert panel request register and remediation plan.
+- Programme-outcome (PLO) matrix and syllabus analysis: rules without a model plus an optional LLM review with quote verification.
+- Exchange of work between computers through `.akop` files (merge with conflict detection), export package (XLSX, ZIP, DOCX).
+- Optional LLM assistance: local models (Jan, Ollama, LM Studio, llama.cpp) and/or OpenAI cloud, selectable per installation.
+
+## Build
+Requires Go 1.24+ (Node 20+ only to change the UI).
+```
+go test ./...
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-s -w" -o akop.exe ./cmd/akop
+cd web && npm install && npm run build   # refreshes internal/ui/dist
+```
+The built UI is committed in `internal/ui/dist`, so a plain `go build` is enough.
+
+## Status
+Working prototype used for a real accreditation case (Computer Science, Taras Shevchenko National University of Kyiv). The form reference (`internal/framework/form2024.csv`) is based on a draft form and should be checked against the official one. Server-side messages and form field titles are in Ukrainian only.
