@@ -532,6 +532,7 @@ export interface DraftResult {
   clipped?: boolean;
   sources: DraftSource[];
   via?: Via;
+  from?: 'sources' | 'evidence';
 }
 
 // ---------- v12: готовність, версії, календар, матриця ----------

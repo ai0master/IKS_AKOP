@@ -121,6 +121,7 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
   const act = useAction();
   const { review, outline, draft, opinion } = ai;
   const [srcCount, setSrcCount] = useState<number | null>(null);
+  const evCount = (view.project?.case.links ?? []).filter((l) => l.answer === node.code).length; // докази, прикріплені до цього поля
   const [unchecked, setUncheckedState] = useState(() => isUnchecked(node.code));
   const setUnchecked = (on: boolean) => {
     markUnchecked(node.code, on);
@@ -301,7 +302,7 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
       <HistoryPanel code={node.code} count={ans?.versions ?? 0} canRestore={canEdit} textNow={text} onRestored={onUpdate} />
       {unchecked && length > 0 && (
         <div className="banner">
-          <b>{t('Чернетка від помічника, з файлів ОП — не перевірена.')}</b>  {t('Звірте кожне твердження з документами, виправте й лише тоді підтвердьте. Поки не підтверджено, поле не можна позначити готовим.')}
+          <b>{t('Чернетка від помічника (з файлів ОП або доказів) — не перевірена.')}</b>  {t('Звірте кожне твердження з документами, виправте й лише тоді підтвердьте. Поки не підтверджено, поле не можна позначити готовим.')}
           <div style={{ marginTop: 6 }}>
             <button onClick={() => setUnchecked(false)}>{t('Я перевірив(ла) текст')}</button>
           </div>
@@ -324,6 +325,14 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
             >
               
               {t('Заповнити з ОП')}
+            </button>
+            <button
+              className="primary"
+              disabled={!!ai.busy || evCount === 0}
+              title={evCount === 0 ? t('Спершу додайте файл-доказ до цього поля в блоці «Докази й факти»') : t('Модель прочитає докази, додані до цього поля (DOCX, TXT, CSV, PDF із текстовим шаром), і запропонує чернетку. Вона нічого не вигадує, але перевірити текст потрібно.')}
+              onClick={() => void aiActions.draft(node.code, 'evidence')}
+            >
+              {t('Заповнити з доказів')}
             </button>
             <button
               disabled={!!ai.busy || length === 0}
@@ -354,6 +363,7 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
           </div>
           {ai.error && <Msg kind="err">{ai.error}</Msg>}
           {srcCount === 0 && <div className="small muted">{t('Для кнопки «Заповнити з ОП» завантажте файли на вкладці «Джерела ОП».')}</div>}
+          {evCount === 0 && <div className="small muted">{t('Для кнопки «Заповнити з доказів» додайте файл-доказ до цього поля в блоці «Докази й факти».')}</div>}
           {draft && <DraftPanel draft={draft} hasText={length > 0} onApply={applyDraft} onClose={() => aiActions.closeDraft(node.code)} />}
           {review && (
             <div className="card" style={{ marginTop: 8 }}>
@@ -406,7 +416,7 @@ function DraftPanel({ draft, hasText, onApply, onClose }: { draft: DraftResult; 
     <div className="card" style={{ marginTop: 8 }}>
       <ViaTag via={draft.via} />
       {draft.noMatch ? (
-        <b>{t('У завантажених файлах не знайшлося уривків, що стосуються цього поля.')}</b>
+        <b>{draft.from === 'evidence' ? t('У доданих доказах не знайшлося уривків, що стосуються цього поля.') : t('У завантажених файлах не знайшлося уривків, що стосуються цього поля.')}</b>
       ) : !draft.found && empty ? (
         <b>{t('Модель не знайшла в уривках відомостей для цього поля.')}</b>
       ) : empty ? (

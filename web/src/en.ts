@@ -1011,5 +1011,11 @@ export const EN: Record<string, string> = {
  "Хмарні варіанти стануть доступними, коли нижче введено ключ OpenAI, вибрано модель і дано згоду.": "Cloud options become available once an OpenAI key is entered below, a model is chosen and consent is given.",
  "Текст оброблено в хмарі OpenAI": "Text processed in the OpenAI cloud",
  "Текст оброблено на цьому комп’ютері": "Text processed on this computer",
- "резервний профіль: основний не впорався": "fallback profile: the main one failed"
+ "резервний профіль: основний не впорався": "fallback profile: the main one failed",
+ "Заповнити з доказів": "Fill from evidence",
+ "Спершу додайте файл-доказ до цього поля в блоці «Докази й факти»": "First add an evidence file to this field in the “Evidence and facts” block",
+ "Модель прочитає докази, додані до цього поля (DOCX, TXT, CSV, PDF із текстовим шаром), і запропонує чернетку. Вона нічого не вигадує, але перевірити текст потрібно.": "The model reads the evidence attached to this field (DOCX, TXT, CSV, PDF with a text layer) and proposes a draft. It does not invent anything, but you still must check the text.",
+ "Для кнопки «Заповнити з доказів» додайте файл-доказ до цього поля в блоці «Докази й факти».": "For the “Fill from evidence” button, add an evidence file to this field in the “Evidence and facts” block.",
+ "Чернетка від помічника (з файлів ОП або доказів) — не перевірена.": "Draft from the assistant (from programme files or evidence) — not verified.",
+ "У доданих доказах не знайшлося уривків, що стосуються цього поля.": "No passages relating to this field were found in the attached evidence."
 };

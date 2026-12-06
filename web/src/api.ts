@@ -6,9 +6,11 @@ import { t, locale } from './i18n';
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  data?: unknown; // розібране тіло відповіді (для 409: needText, evidence)
+  constructor(message: string, status: number, data?: unknown) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -35,7 +37,7 @@ async function call<T>(method: string, path: string, body?: unknown, raw?: BodyI
   }
   if (!res.ok) {
     const msg = (data as { error?: string } | null)?.error ?? t('Помилка {1}', res.status);
-    throw new ApiError(msg, res.status);
+    throw new ApiError(msg, res.status, data);
   }
   return data as T;
 }
@@ -100,7 +102,7 @@ export const api = {
   updateFact: (id: string, o: { claim?: string; locator?: string; verified?: boolean }) => call<ProjectView>('PUT', `/api/facts/${id}`, o),
   deleteFact: (id: string) => call<ProjectView>('DELETE', `/api/facts/${id}`),
   putEvidenceText: (id: string, text: string) => call<{ ok: boolean }>('PUT', `/api/evidence/${id}/text`, { text }),
-  aiDraft: (code: string) => call<DraftResult>('POST', '/api/ai/draft', { code }),
+  aiDraft: (code: string, from: 'sources' | 'evidence' = 'sources') => call<DraftResult>('POST', '/api/ai/draft', { code, from }),
 
   importExpert: (name: string, text: string) => call<ExpertImport>('POST', '/api/expert/import', { name, text }),
   addRemark: (o: { criterion: number; sub: string; text: string }) => call<ProjectView>('POST', '/api/remarks', o),

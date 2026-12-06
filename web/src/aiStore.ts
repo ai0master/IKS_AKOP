@@ -92,9 +92,24 @@ export const aiActions = {
     run(code, 'outline', async () => {
       set(code, { outline: await api.aiOutline(code) });
     }),
-  draft: (code: string) =>
+  /** Чернетка з файлів ОП або з доказів поля; для PDF-доказів текст спершу читається в браузері й кешується на сервері. */
+  draft: (code: string, from: 'sources' | 'evidence' = 'sources') =>
     run(code, 'draft', async () => {
-      const d = await api.aiDraft(code);
+      let d: DraftResult;
+      try {
+        d = await api.aiDraft(code, from);
+      } catch (e) {
+        const need = e instanceof ApiError && e.status === 409 ? (e.data as { evidence?: string[] } | null)?.evidence : undefined;
+        if (!need || need.length === 0) throw e;
+        for (const id of need) {
+          const res = await fetch(`/api/evidence/${id}/file`);
+          if (!res.ok) throw new Error(t('Не вдалося прочитати файл доказу'));
+          const text = await extractPdfText(new File([await res.blob()], 'evidence.pdf', { type: 'application/pdf' }));
+          if (!text.trim()) throw new Error(t('У PDF немає текстового шару (схоже на скан) — перевірте документ вручну'));
+          await api.putEvidenceText(id, text);
+        }
+        d = await api.aiDraft(code, from);
+      }
       const ins = inserters.get(code);
       if (d.found && d.text && ins && ins.isEmpty()) {
         ins.insert(d.text); // поле відкрите й порожнє — вставляємо одразу

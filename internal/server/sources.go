@@ -159,23 +159,108 @@ func snippet(s string, n int) string {
 	return string([]rune(s)[:n]) + "…"
 }
 
-// aiDraft складає чернетку поля з файлів ОП: пошук уривків без моделі, далі один запит до моделі.
+// Звідки брати матеріал для чернетки.
+const (
+	fromSources  = "sources"  // файли ОП («Джерела ОП»)
+	fromEvidence = "evidence" // докази, прикріплені до цього поля
+)
+
+// draftEvidence — прочитані докази поля: уривки, докази, яким потрібен текст PDF, і ті, що не читаються.
+type draftEvidence struct {
+	chunks  []sources.Chunk
+	total   int      // символів тексту
+	linked  int      // файлів-доказів ВС, прикріплених до поля
+	need    []string // id доказів-PDF без збереженого тексту
+	skipped []string // назви доказів, які автоматично не читаються (посилання, інші формати)
+}
+
+func (s *Server) readFieldEvidence(code string) (draftEvidence, error) {
+	var fe draftEvidence
+	p, err := s.St.Get()
+	if err != nil {
+		return fe, err
+	}
+	seen := map[string]bool{}
+	for _, l := range p.Case.Links {
+		if l.Answer != code || seen[l.Evidence] {
+			continue
+		}
+		seen[l.Evidence] = true
+		ev := p.FindEvidence(l.Evidence)
+		if ev == nil || ev.Purpose != "" {
+			continue
+		}
+		if ev.Kind != "FILE" {
+			fe.skipped = append(fe.skipped, ev.Title)
+			continue
+		}
+		fe.linked++
+		text, err := s.evidenceText(*ev)
+		switch {
+		case errors.Is(err, errNeedText):
+			fe.need = append(fe.need, ev.ID)
+		case errors.Is(err, project.ErrInvalid) || err != nil && strings.Contains(err.Error(), "автоматично не читається"):
+			fe.skipped = append(fe.skipped, ev.Title)
+		case err != nil:
+			return fe, err
+		default:
+			cs := sources.SplitChunks(ev.ID, ev.Title, text)
+			for _, c := range cs {
+				fe.total += utf8.RuneCountInString(c.Text)
+			}
+			fe.chunks = append(fe.chunks, cs...)
+		}
+	}
+	return fe, nil
+}
+
+// aiDraft складає чернетку поля з файлів ОП або з доказів поля ({"from":"sources"|"evidence"}): пошук уривків без моделі, далі один запит до моделі.
 func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
-	st := s.srcStore(w)
-	if st == nil {
+	n, _, calls, from, ok := s.aiRequestFrom(w, r, TaskDraft)
+	if !ok {
 		return
 	}
-	n, _, calls, ok := s.aiRequest(w, r, TaskDraft)
-	if !ok {
+	if from == "" {
+		from = fromSources
+	}
+	if from != fromSources && from != fromEvidence {
+		writeErr(w, http.StatusUnprocessableEntity, errors.New(`невідоме джерело чернетки (очікується "sources" або "evidence")`))
 		return
 	}
 	if n.FieldType == "NUMERIC" || n.FieldType == "URL" {
 		writeErr(w, http.StatusUnprocessableEntity, errors.New("для числових полів і посилань чернетка не складається"))
 		return
 	}
-	if len(st.List()) == 0 {
-		writeErr(w, http.StatusUnprocessableEntity, errors.New("спершу завантажте файли ОП на вкладці «Джерела ОП»"))
-		return
+	var chunks []sources.Chunk
+	var fe draftEvidence
+	if from == fromEvidence {
+		var err error
+		if fe, err = s.readFieldEvidence(n.Code); err != nil {
+			fail(w, err)
+			return
+		}
+		switch {
+		case len(fe.need) > 0:
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "потрібен текст PDF", "needText": true, "evidence": fe.need})
+			return
+		case fe.linked == 0 && len(fe.skipped) == 0:
+			writeErr(w, http.StatusUnprocessableEntity, errors.New("до цього поля ще не додано доказів: додайте файл у блоці «Докази й факти»"))
+			return
+		case len(fe.chunks) == 0:
+			writeErr(w, http.StatusUnprocessableEntity, errors.New("додані докази автоматично не читаються (посилання чи непідтримуваний формат: "+strings.Join(fe.skipped, "; ")+"). Для чернетки потрібні DOCX, TXT, CSV або PDF із текстовим шаром"))
+			return
+		}
+		chunks = fe.chunks
+	} else {
+		st := s.srcStore(w)
+		if st == nil {
+			return
+		}
+		if len(st.List()) == 0 {
+			writeErr(w, http.StatusUnprocessableEntity, errors.New("спершу завантажте файли ОП на вкладці «Джерела ОП»"))
+			return
+		}
+		chunks = st.Chunks()
 	}
 	var path []string
 	for p, ok := s.St.FW.Node(n.Parent); ok && p != nil; {
@@ -186,9 +271,16 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 		p, ok = s.St.FW.Node(p.Parent)
 	}
 	query := n.Title + " " + n.Note + " " + strings.Join(path, " ")
-	hits := sources.Search(st.Chunks(), query, draftBudget, draftMaxHits)
+	var hits []sources.Hit
+	if from == fromEvidence && fe.total <= factWholeDoc { // докази поля — небагато документів: віддаємо повністю, ключові слова можуть не збігтися
+		for _, c := range chunks {
+			hits = append(hits, sources.Hit{Chunk: c})
+		}
+	} else {
+		hits = sources.Search(chunks, query, draftBudget, draftMaxHits)
+	}
 	if len(hits) == 0 {
-		writeJSON(w, 200, map[string]any{"found": false, "noMatch": true, "text": "", "missing": []string{}, "sources": []DraftSource{}})
+		writeJSON(w, 200, map[string]any{"found": false, "noMatch": true, "text": "", "missing": []string{}, "sources": []DraftSource{}, "from": from})
 		return
 	}
 	ex := make([]llm.Excerpt, len(hits))
@@ -221,10 +313,10 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 		d.Missing = []string{}
 	}
 	_ = s.St.Update(func(p *project.Project, now time.Time) error {
-		p.Log(now, "AI-чернетка з файлів ОП для %s (%s, %s, уривків: %d)", n.Code, via.Model, via.logLabel(), len(hits))
+		p.Log(now, "AI-чернетка %s для %s (%s, %s, уривків: %d)", map[string]string{fromSources: "з файлів ОП", fromEvidence: "з доказів поля"}[from], n.Code, via.Model, via.logLabel(), len(hits))
 		return nil
 	})
-	writeJSON(w, 200, map[string]any{"found": d.Found, "noMatch": false, "text": d.Text, "missing": d.Missing, "clipped": d.Clipped, "sources": srcs, "via": via.via()})
+	writeJSON(w, 200, map[string]any{"found": d.Found, "noMatch": false, "text": d.Text, "missing": d.Missing, "clipped": d.Clipped, "sources": srcs, "via": via.via(), "from": from})
 }
 
 // decodeBody читає JSON із тіла запиту (ліміт розміру задає виклик через MaxBytesReader).

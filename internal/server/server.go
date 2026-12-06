@@ -1166,22 +1166,29 @@ func hasModel(models []string, want string) bool {
 }
 
 func (s *Server) aiRequest(w http.ResponseWriter, r *http.Request, task string) (framework.Node, string, []aiCall, bool) {
+	n, text, calls, _, ok := s.aiRequestFrom(w, r, task)
+	return n, text, calls, ok
+}
+
+// aiRequestFrom — те саме, а також повертає необов'язкове поле запиту "from" (звідки брати матеріал для чернетки).
+func (s *Server) aiRequestFrom(w http.ResponseWriter, r *http.Request, task string) (framework.Node, string, []aiCall, string, bool) {
 	var b struct {
 		Code string  `json:"code"`
 		Text *string `json:"text"`
+		From string  `json:"from"`
 	}
 	if !readJSON(w, r, &b) {
-		return framework.Node{}, "", nil, false
+		return framework.Node{}, "", nil, "", false
 	}
 	n, ok := s.node(b.Code)
 	if !ok {
 		fail(w, project.ErrUnknownField)
-		return framework.Node{}, "", nil, false
+		return framework.Node{}, "", nil, "", false
 	}
 	p, err := s.St.Get()
 	if err != nil {
 		fail(w, err)
-		return framework.Node{}, "", nil, false
+		return framework.Node{}, "", nil, "", false
 	}
 	text := p.Text(b.Code)
 	if b.Text != nil {
@@ -1190,9 +1197,9 @@ func (s *Server) aiRequest(w http.ResponseWriter, r *http.Request, task string) 
 	calls, err := s.calls(task)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err)
-		return framework.Node{}, "", nil, false
+		return framework.Node{}, "", nil, "", false
 	}
-	return n, text, calls, true
+	return n, text, calls, b.From, true
 }
 
 func (s *Server) aiReview(w http.ResponseWriter, r *http.Request) {

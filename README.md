@@ -22,6 +22,9 @@ cd web && npm install && npm run build   # refreshes internal/ui/dist
 ```
 The built UI is committed in `internal/ui/dist`, so a plain `go build` is enough.
 
+## Fill a sub-criterion from evidence (v19)
+Besides "Fill from programme files" (files from the "Programme sources" tab), a field has a **"Fill from evidence"** button: the model drafts the text from the evidence files attached to that very field (the "Evidence and facts" block). DOCX, TXT, CSV and PDF with a text layer are read (PDF text is extracted by the browser and cached). Evidence of other fields and links are not used; if there is none or the format is unreadable, the app says what to add. The model names the source document in the draft, and "Where it comes from" lists the evidence titles. As before, the draft stays unverified until the guarantor confirms it. API: `POST /api/ai/draft {code, from: "sources"|"evidence"}`.
+
 ## Hybrid AI use (v18)
 The local and the cloud model can work at the same time (Settings → Hybrid mode):
 - **Per-task routing.** For text review, answer outline, draft from programme files, syllabus analysis and fact check separately: "as chosen above" / "Local only" / "OpenAI cloud". "Local only" is strict: the text of that task never goes to the cloud under any circumstances, not even as a fallback.
