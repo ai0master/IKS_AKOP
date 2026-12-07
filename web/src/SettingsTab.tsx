@@ -8,7 +8,7 @@ import { t } from './i18n';
 const DEFAULT_URL = { openai: 'http://127.0.0.1:1337/v1', ollama: 'http://127.0.0.1:11434' } as const;
 
 const taskTitle = (task: string) =>
-  ({ review: t('Перевірка тексту поля'), outline: t('План відповіді'), draft: t('Чернетка з файлів ОП'), syllabus: t('Аналіз РПНД'), factcheck: t('Перевірка фактів') }[task] ?? task);
+  ({ review: t('Перевірка тексту поля'), outline: t('План відповіді'), draft: t('Чернетка з файлів ОП'), syllabus: t('Аналіз РПНД'), factcheck: t('Перевірка фактів'), chat: t('Чат') }[task] ?? task);
 
 export function SettingsTab({ ai, onChanged }: { ai: AiStatus | null; onChanged: () => void }) {
   const [set, setSet] = useState<Settings | null>(null);

@@ -702,3 +702,14 @@ export interface MatrixCandidate {
   sample: string[];
   warnings: string[];
 }
+
+/** Повідомлення чату з моделлю по полю. */
+export interface ChatMsg {
+  role: 'user' | 'assistant';
+  content: string;
+  at: string;
+  via?: Via;
+  sources?: DraftSource[];
+}
+
+export type ChatFrom = 'all' | 'evidence' | 'sources' | 'none';

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"akop/internal/akopfile"
+	"akop/internal/chat"
 	"akop/internal/framework"
 	"akop/internal/library"
 	"akop/internal/llm"
@@ -166,9 +167,10 @@ func init() {
 
 // Server — HTTP-обробники.
 type Server struct {
-	St  *store.Store
-	Src *sources.Store // файли ОП (nil, якщо папку не вдалося відкрити)
-	Lib *library.Store // бібліотека інституційних документів
+	St    *store.Store
+	Src   *sources.Store // файли ОП (nil, якщо папку не вдалося відкрити)
+	Chats *chat.Store    // розмови з моделлю по полях (поза проєктом; у .akop не потрапляють)
+	Lib   *library.Store // бібліотека інституційних документів
 
 	checkURL func(ctx context.Context, url string) (int, error) // для тестів; за замовчуванням — реальна перевірка
 	UI       fs.FS
@@ -193,6 +195,9 @@ func New(st *store.Store, ui fs.FS, build string) *Server {
 	s.set.normalize()
 	if src, err := sources.Open(filepath.Join(st.Dir(), "sources")); err == nil {
 		s.Src = src
+	}
+	if cs, err := chat.Open(filepath.Join(st.Dir(), "chats")); err == nil {
+		s.Chats = cs
 	}
 	s.Lib, _ = library.Open(st.Dir())
 	if s.Lib == nil {
@@ -298,6 +303,9 @@ func (s *Server) Handler() http.Handler {
 	s.reg(mux, "POST /api/ai/matrix", s.aiMatrix)
 	s.reg(mux, "POST /api/ai/review", s.aiReview)
 	s.reg(mux, "POST /api/ai/review2", s.aiReview2)
+	s.reg(mux, "POST /api/ai/chat", s.aiChat)
+	s.reg(mux, "GET /api/chat/{code}", s.getChat)
+	s.reg(mux, "DELETE /api/chat/{code}", s.clearChat)
 	s.reg(mux, "PUT /api/settings/hybrid", s.putHybrid)
 	s.reg(mux, "POST /api/ai/outline", s.aiOutline)
 	s.reg(mux, "POST /api/ai/draft", s.aiDraft)

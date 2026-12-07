@@ -22,6 +22,9 @@ cd web && npm install && npm run build   # refreshes internal/ui/dist
 ```
 The built UI is committed in `internal/ui/dist`, so a plain `go build` is enough.
 
+## Chat with the model in a field (v20)
+The field editor has a **"Chat with the model"** panel. Each request automatically includes the NAQA guidance for the field and, as you choose, the current field text, the field's evidence and programme files (passages relevant to the latest question are picked; the answer shows which documents were used). There are quick questions, "Append to text" / "Replace text" / "Insert into field" buttons (inserted text stays marked "unverified") and "Copy". Chat rules: invent nothing, mark gaps as `[потрібно: …]`, never assign levels A–F. Conversations are stored per field in the data folder's `chats/`, only on this computer, and **never go into the `.akop` file**; you can clear them there. Chat is a separate hybrid-mode task (it can be pinned "Local only" or to the cloud). An executor sees the chat only for assigned fields; an expert has no chat. API: `POST /api/ai/chat {code, message, useText, from}`, `GET|DELETE /api/chat/{code}`.
+
 ## Fill a sub-criterion from evidence (v19)
 Besides "Fill from programme files" (files from the "Programme sources" tab), a field has a **"Fill from evidence"** button: the model drafts the text from the evidence files attached to that very field (the "Evidence and facts" block). DOCX, TXT, CSV and PDF with a text layer are read (PDF text is extracted by the browser and cached). Evidence of other fields and links are not used; if there is none or the format is unreadable, the app says what to add. The model names the source document in the draft, and "Where it comes from" lists the evidence titles. As before, the draft stays unverified until the guarantor confirms it. API: `POST /api/ai/draft {code, from: "sources"|"evidence"}`.
 

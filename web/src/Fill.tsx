@@ -9,6 +9,7 @@ import { clearField, peekField } from './nav';
 import { CommentsPanel } from './Comments';
 import { ROLE, useCan, useMe } from './me';
 import { GuidePanel } from './GuidePanel';
+import { ChatPanel } from './ChatPanel';
 import { t } from './i18n';
 
 const FIELD_STATE: Record<string, string> = {
@@ -147,10 +148,13 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [node.code],
   );
+  const applyText = (value: string, mode: 'replace' | 'append') => {
+    change(mode === 'replace' || latest.current.trim() === '' ? value : latest.current.replace(/\s+$/, '') + '\n\n' + value);
+    setUnchecked(true);
+  };
   const applyDraft = (mode: 'replace' | 'append') => {
     if (!draft) return;
-    change(mode === 'replace' || latest.current.trim() === '' ? draft.text : latest.current.replace(/\s+$/, '') + '\n\n' + draft.text);
-    setUnchecked(true);
+    applyText(draft.text, mode);
     aiActions.clearDraftText(node.code);
   };
 
@@ -364,6 +368,7 @@ function Editor({ node, nodes, view, onUpdate, onView }: { node: FNode; onView: 
           {ai.error && <Msg kind="err">{ai.error}</Msg>}
           {srcCount === 0 && <div className="small muted">{t('Для кнопки «Заповнити з ОП» завантажте файли на вкладці «Джерела ОП».')}</div>}
           {evCount === 0 && <div className="small muted">{t('Для кнопки «Заповнити з доказів» додайте файл-доказ до цього поля в блоці «Докази й факти».')}</div>}
+          {can('POST /api/ai/chat') && <ChatPanel code={node.code} hasText={length > 0} onInsert={applyText} />}
           {draft && <DraftPanel draft={draft} hasText={length > 0} onApply={applyDraft} onClose={() => aiActions.closeDraft(node.code)} />}
           {review && (
             <div className="card" style={{ marginTop: 8 }}>

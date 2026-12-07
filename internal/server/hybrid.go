@@ -20,10 +20,11 @@ const (
 	TaskDraft     = "draft"     // чернетка з файлів ОП
 	TaskSyllabus  = "syllabus"  // аналіз РПНД (силабусів)
 	TaskFactCheck = "factcheck" // звірка факту з документом
+	TaskChat      = "chat"      // чат із моделлю по полю
 )
 
 // HybridTasks — усі завдання в порядку показу в інтерфейсі.
-var HybridTasks = []string{TaskReview, TaskOutline, TaskDraft, TaskSyllabus, TaskFactCheck}
+var HybridTasks = []string{TaskReview, TaskOutline, TaskDraft, TaskSyllabus, TaskFactCheck, TaskChat}
 
 // Hybrid — налаштування гібридного режиму: який профіль обробляє яке завдання і чи вмикати резерв.
 //

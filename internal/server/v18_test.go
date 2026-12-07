@@ -82,7 +82,7 @@ func TestHybridRouting(t *testing.T) {
 	}
 	// інші завдання лишилися за активним профілем, налаштування збережені у файлі й видимі в GET
 	e.json("GET", "/api/settings", nil, &v)
-	if v.Routing["review"] != "cloud" || len(v.Tasks) != 5 {
+	if v.Routing["review"] != "cloud" || len(v.Tasks) != 6 {
 		t.Fatalf("%+v", v)
 	}
 	// зміна локальних налаштувань не скидає розподіл

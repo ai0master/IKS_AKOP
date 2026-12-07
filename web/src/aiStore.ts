@@ -7,6 +7,17 @@ import type { DraftResult, Outline, ProjectView, Review, SecondOpinion } from '.
 import { errText } from './ui';
 import { t } from './i18n';
 
+/** Для PDF-доказів без збереженого тексту: прочитати текст у браузері й передати серверу. */
+export async function ensureEvidenceText(ids: string[]): Promise<void> {
+  for (const id of ids) {
+    const res = await fetch(`/api/evidence/${id}/file`);
+    if (!res.ok) throw new Error(t('Не вдалося прочитати файл доказу'));
+    const text = await extractPdfText(new File([await res.blob()], 'evidence.pdf', { type: 'application/pdf' }));
+    if (!text.trim()) throw new Error(t('У PDF немає текстового шару (схоже на скан) — перевірте документ вручну'));
+    await api.putEvidenceText(id, text);
+  }
+}
+
 export type AiKind = 'review' | 'review2' | 'outline' | 'draft' | 'factcheck';
 
 export interface FieldAi {
@@ -101,13 +112,7 @@ export const aiActions = {
       } catch (e) {
         const need = e instanceof ApiError && e.status === 409 ? (e.data as { evidence?: string[] } | null)?.evidence : undefined;
         if (!need || need.length === 0) throw e;
-        for (const id of need) {
-          const res = await fetch(`/api/evidence/${id}/file`);
-          if (!res.ok) throw new Error(t('Не вдалося прочитати файл доказу'));
-          const text = await extractPdfText(new File([await res.blob()], 'evidence.pdf', { type: 'application/pdf' }));
-          if (!text.trim()) throw new Error(t('У PDF немає текстового шару (схоже на скан) — перевірте документ вручну'));
-          await api.putEvidenceText(id, text);
-        }
+        await ensureEvidenceText(need);
         d = await api.aiDraft(code, from);
       }
       const ins = inserters.get(code);
